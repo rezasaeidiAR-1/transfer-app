@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>سامانه ثبت درخواست انتقال</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:#fff;font-family:Tahoma,Arial,sans-serif}
+header{padding:22px 16px;background:#172438;text-align:center;border-bottom:1px solid #293b54}
+header h2{margin:0 0 8px;color:#55d6a5}
+header p{margin:0;color:#a9b9ca;font-size:13px}
+main{max-width:650px;margin:22px auto;padding:0 14px}
+.card{background:#1a293e;border:1px solid #2b405c;border-radius:15px;padding:18px;margin-bottom:16px}
+h3{color:#55d6a5;margin-top:0}
+input,select,button{width:100%;padding:13px;margin:7px 0;border-radius:9px;border:1px solid #40536d;font-size:14px}
+input,select{background:#101d30;color:white}
+button{background:#20a879;color:white;border:0;font-weight:bold;cursor:pointer}
+button.secondary{background:#344963}
+button.danger{background:#a94343}
+small,.muted{color:#a9b9ca}
+.hidden{display:none}
+.item{padding:12px;border-bottom:1px solid #344963;line-height:2;font-size:13px}
+#message{padding:12px;border-radius:8px;margin-bottom:12px;display:none}
+.notice{font-size:12px;line-height:2;color:#e6c98b}
+</style>
+</head>
+<body>
+<header>
+<h2>سامانه ثبت درخواست انتقال</h2>
+<p>پنل کاربران و مدیریت</p>
+</header>
+
+<main>
+<div id="message"></div>
+
+<section id="home" class="card">
+<h3>خوش آمدید</h3>
+<button onclick="show('login')">ورود کاربران</button>
+<button class="secondary" onclick="show('register')">ثبت‌نام کاربر جدید</button>
+<button class="secondary" onclick="show('adminLogin')">ورود مدیر</button>
+</section>
+
+<section id="register" class="card hidden">
+<h3>ثبت‌نام</h3>
+<input id="rname" placeholder="نام و نام خانوادگی">
+<input id="rphone" placeholder="شماره موبایل" inputmode="numeric">
+<input id="rpass" type="password" placeholder="رمز عبور حداقل ۸ کاراکتر">
+<input id="invite" placeholder="کد دعوت">
+<button onclick="register()">ثبت‌نام</button>
+<button class="secondary" onclick="show('home')">بازگشت</button>
+</section>
+
+<section id="login" class="card hidden">
+<h3>ورود کاربران</h3>
+<input id="lphone" placeholder="شماره موبایل" inputmode="numeric">
+<input id="lpass" type="password" placeholder="رمز عبور">
+<button onclick="login()">ورود</button>
+<button class="secondary" onclick="show('home')">بازگشت</button>
+</section>
+
+<section id="adminLogin" class="card hidden">
+<h3>ورود مدیر</h3>
+<input id="apass" type="password" placeholder="رمز عبور مدیر">
+<button onclick="adminLogin()">ورود به پنل مدیریت</button>
+<button class="secondary" onclick="show('home')">بازگشت</button>
+</section>
+
+<section id="userPanel" class="hidden">
+<div class="card">
+<h3 id="welcome">پنل کاربری</h3>
+<h3>ثبت درخواست جدید</h3>
+<select id="type">
+<option value="card">شماره کارت</option>
+<option value="iban">شماره شبا</option>
+</select>
+<input id="destination" placeholder="شماره کارت یا شبا">
+<button type="button" class="secondary" onclick="inquiry()">استعلام نام صاحب حساب</button>
+<input id="recipient" placeholder="نام و نام خانوادگی گیرنده">
+<input id="amount" type="number" placeholder="مبلغ به ریال">
+<input id="mobile" placeholder="موبایل گیرنده (اختیاری)" inputmode="numeric">
+<button onclick="submitRequest()">ثبت درخواست</button>
+<p class="notice">ثبت این فرم به معنی انتقال وجه نیست. درخواست پس از بررسی مدیر تعیین وضعیت می‌شود.</p>
+</div>
+<div class="card">
+<h3>درخواست‌های من</h3>
+<div id="myRequests"></div>
+<button class="secondary" onclick="loadMyRequests()">به‌روزرسانی</button>
+</div>
+<button class="danger" onclick="logout()">خروج</button>
+</section>
+
+<section id="adminPanel" class="hidden">
+<div class="card">
+<h3>مدیریت کاربران</h3>
+<div id="users"></div>
+<button class="secondary" onclick="loadUsers()">به‌روزرسانی کاربران</button>
+</div>
+<div class="card">
+<h3>درخواست‌های ثبت‌شده</h3>
+<div id="requests"></div>
+<button class="secondary" onclick="loadRequests()">به‌روزرسانی درخواست‌ها</button>
+</div>
+<button class="danger" onclick="logout()">خروج مدیر</button>
+</section>
+</main>
+
+<script>
+const sections=["home","register","login","adminLogin","userPanel","adminPanel"];
+
+function show(id){
+ sections.forEach(x=>document.getElementById(x).classList.add("hidden"));
+ document.getElementById(id).classList.remove("hidden");
+}
+
+function message(text,error=false){
+ const box=document.getElementById("message");
+ box.textContent=text;
+ box.style.display="block";
+ box.style.background=error?"#702f38":"#176447";
+ window.scrollTo(0,0);
+}
+
+async function api(url,data){
+ const options={method:data?"POST":"GET",headers:{"Content-Type":"application/json"}};
+ if(data) options.body=JSON.stringify(data);
+ const response=await fetch(url,options);
+ const result=await response.json();
+ if(!response.ok) throw new Error(result.error||"خطا در ارتباط با سرور");
+ return result;
+}
+
+async function inquiry(){
+ try{
+  const type=document.getElementById("type").value;
+  const destination=document.getElementById("destination").value.trim();
+  if(!destination) return message("ابتدا شماره کارت یا شبا را وارد کنید",true);
+  message("در حال استعلام...");
+  const result=await api("/api/inquiry",{type,destination});
+  document.getElementById("recipient").value=result.ownerName;
+  message("استعلام موفق: "+result.ownerName);
+ }catch(e){message(e.message,true)}
+}
+
+async function register(){
+ try{
+  const result=await api("/api/register",{
+   name:document.getElementById("rname").value,
+   phone:document.getElementById("rphone").value,
+   password:document.getElementById("rpass").value,
+   inviteCode:document.getElementById("invite").value
+  });
+  message(result.message);
+  show("login");
+ }catch(e){message(e.message,true)}
+}
+
+async function login(){
+ try{
+  const result=await api("/api/login",{
+   phone:document.getElementById("lphone").value,
+   password:document.getElementById("lpass").value
+  });
+  document.getElementById("welcome").textContent="خوش آمدید "+result.name;
+  show("userPanel");
+  loadMyRequests();
+  message("ورود موفق");
+ }catch(e){message(e.message,true)}
+}
+
+async function adminLogin(){
+ try{
+  await api("/api/admin/login",{password:document.getElementById("apass").value});
+  show("adminPanel");
+  loadUsers();
+  loadRequests();
+  message("ورود مدیر موفق بود");
+ }catch(e){message(e.message,true)}
+}
+
+async function submitRequest(){
+ try{
+  const result=await api("/api/requests",{
+   type:document.getElementById("type").value,
+   destination:document.getElementById("destination").value.trim(),
+   recipientName:document.getElementById("recipient").value.trim(),
+   amount:document.getElementById("amount").value,
+   mobile:document.getElementById("mobile").value.trim()
+  });
+  message(result.message);
+  loadMyRequests();
+ }catch(e){message(e.message,true)}
+}
+
+function safe(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+async function loadMyRequests(){
+ try{
+  const rows=await api("/api/my-requests");
+  document.getElementById("myRequests").innerHTML=rows.length?
+   rows.map(r=>`<div class="item">شماره درخواست: ${safe(r.id)}<br>
+   مقصد: ${safe(r.destination)}<br>
+   گیرنده: ${safe(r.recipient_name)}<br>
+   مبلغ: ${safe(r.amount)} ریال<br>
+   وضعیت: ${safe(r.status)}</div>`).join(""):"درخواستی ثبت نشده است.";
+ }catch(e){message(e.message,true)}
+}
+
+async function loadUsers(){
+ try{
+  const rows=await api("/api/admin/users");
+  document.getElementById("users").innerHTML=rows.length?
+   rows.map(u=>`<div class="item">
+   ${safe(u.name)} - ${safe(u.phone)}<br>
+   وضعیت: ${u.approved?"تأییدشده":"در انتظار تأیید"}
+   ${u.approved?"":`<button onclick="approve(${u.id})">تأیید کاربر</button>`}
+   </div>`).join(""):"کاربری ثبت نشده است.";
+ }catch(e){message(e.message,true)}
+}
+
+async function approve(id){
+ try{
+  const result=await api("/api/admin/users/"+id+"/approve",{});
+  message(result.message);
+  loadUsers();
+ }catch(e){message(e.message,true)}
+}
+
+async function loadRequests(){
+ try{
+  const rows=await api("/api/admin/requests");
+  document.getElementById("requests").innerHTML=rows.length?
+   rows.map(r=>`<div class="item">
+   درخواست ${safe(r.id)}<br>
+   کاربر: ${safe(r.user_name)} - ${safe(r.user_phone)}<br>
+   مقصد: ${safe(r.destination)}<br>
+   گیرنده: ${safe(r.recipient_name)}<br>
+   مبلغ: ${safe(r.amount)} ریال<br>
+   وضعیت فعلی: ${safe(r.status)}
+   <select id="status${r.id}">
+   <option>در انتظار بررسی</option>
+   <option>تأیید اطلاعات</option>
+   <option>رد درخواست</option>
+   <option>انجام‌شده</option>
+   </select>
+   <button onclick="changeStatus(${r.id})">ثبت وضعیت</button>
+   </div>`).join(""):"درخواستی وجود ندارد.";
+ }catch(e){message(e.message,true)}
+}
+
+async function changeStatus(id){
+ try{
+  const status=document.getElementById("status"+id).value;
+  const result=await api("/api/admin/requests/"+id+"/status",{status});
+  message(result.message);
+  loadRequests();
+ }catch(e){message(e.message,true)}
+}
+
+async function logout(){
+ try{await api("/api/logout",{});}catch(e){}
+ show("home");
+ message("از حساب خارج شدید");
+}
+</script>
+</body>
+</html>
